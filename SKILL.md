@@ -9,6 +9,20 @@ description: Query and manage the user's Octolens workspace (brand/keyword menti
 ordinary shell commands; no MCP connector is needed. Tools are discovered at
 runtime, so always look at what is available rather than guessing names.
 
+## 0. Make sure the CLI is installed
+
+```bash
+command -v octolens || echo "not installed"
+```
+
+If it's missing, ask the user to install it (it needs Node 18+):
+
+```bash
+git clone https://github.com/am-will/octolens-cli ~/octolens-cli && cd ~/octolens-cli && npm install -g .
+```
+
+(`npm install -g github:…` is disabled by default in recent npm versions; use the clone.)
+
 ## 1. Check auth
 
 ```bash

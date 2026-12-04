@@ -11,9 +11,12 @@ Zero dependencies. Node ≥ 18.
 ## Install
 
 ```bash
-cd octolens-cli && npm link        # puts `octolens` on your PATH
+git clone https://github.com/am-will/octolens-cli && cd octolens-cli
+npm install -g .                   # or `npm link` while developing; puts `octolens` on your PATH
 # or run in place:  node bin/octolens.mjs <command>
 ```
+
+(`npm install -g github:am-will/octolens-cli` is blocked by default in recent npm versions; clone first.)
 
 ## Use
 
