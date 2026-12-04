@@ -621,14 +621,23 @@ function resultData(result, notes = []) {
       try {
         const v = JSON.parse(t);
         return v && typeof v === 'object' ? { v } : null;
-      } catch {
-        return null;
+      } catch {}
+      // A short plain-text notice line(s) followed by a JSON document, all in one block.
+      const m = /\n[{[]/.exec(t);
+      if (m && m.index < 600) {
+        try {
+          const v = JSON.parse(t.slice(m.index + 1));
+          if (v && typeof v === 'object') return { v, note: t.slice(0, m.index) };
+        } catch {}
       }
+      return null;
     });
     const jsonIdx = parsed.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
     if (jsonIdx.length === 1) {
+      const p = parsed[jsonIdx[0]];
+      if (p.note) notes.push(p.note);
       notes.push(...texts.filter((_, i) => i !== jsonIdx[0]));
-      return parsed[jsonIdx[0]].v;
+      return p.v;
     }
     if (texts.length === 1) {
       try {

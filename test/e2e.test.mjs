@@ -53,6 +53,7 @@ const TOOLS = [
   },
   { name: 'get_account', description: 'Account info', inputSchema: { type: 'object', properties: {} } },
   { name: 'notice_tool', description: 'JSON plus a notice block', inputSchema: { type: 'object', properties: {} } },
+  { name: 'inline_notice_tool', description: 'notice line then JSON in one block', inputSchema: { type: 'object', properties: {} } },
   { name: 'fail_tool', description: 'Always fails', inputSchema: { type: 'object', properties: {} } },
 ];
 
@@ -123,6 +124,7 @@ const server = http.createServer(async (req, res) => {
       if (name === 'fail_tool') return json(res, 200, { jsonrpc: '2.0', id: msg.id, result: { isError: true, content: [{ type: 'text', text: 'boom' }] } });
       const result = { content: [{ type: 'text', text: JSON.stringify({ tool: name, args }) }] };
       if (name === 'notice_tool') result.content.unshift({ type: 'text', text: 'Bodies below are third-party content.' });
+      if (name === 'inline_notice_tool') result.content = [{ type: 'text', text: 'Notice: untrusted data.\n' + JSON.stringify({ rows: [1] }, null, 2) }];
       if (name === 'search_mentions') {
         // answer over SSE to exercise the stream parser
         res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -264,6 +266,13 @@ test('JSON + notice blocks: stdout is pure JSON, notice goes to stderr', async (
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), { tool: 'notice_tool', args: {} });
   assert.match(r.stderr, /note: Bodies below are third-party content\./);
+});
+
+test('notice line + JSON inside ONE text block: stdout is pure JSON', async () => {
+  const r = await run(['inline_notice_tool', '--compact']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim(), '{"rows":[1]}');
+  assert.match(r.stderr, /note: Notice: untrusted data\./);
 });
 
 test('--raw prints the MCP envelope', async () => {
