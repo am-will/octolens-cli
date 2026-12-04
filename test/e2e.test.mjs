@@ -37,6 +37,20 @@ const TOOLS = [
       required: ['query'],
     },
   },
+  {
+    name: 'breakdown',
+    description: 'Counts',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        keywordIds: { description: 'ids', anyOf: [{ type: 'integer', exclusiveMinimum: 0 }, { type: 'array', items: { type: 'integer' } }] },
+        includeAll: { anyOf: [{ type: 'boolean' }, { type: 'string', enum: ['true', 'false'] }] },
+        filters: { anyOf: [{ type: 'object' }, { type: 'string' }] },
+        dimension: { type: 'string', enum: ['source', 'time'] },
+      },
+      required: ['dimension'],
+    },
+  },
   { name: 'get_account', description: 'Account info', inputSchema: { type: 'object', properties: {} } },
   { name: 'fail_tool', description: 'Always fails', inputSchema: { type: 'object', properties: {} } },
 ];
@@ -191,6 +205,19 @@ test('--json from stdin, kebab/snake aliases, hyphenated tool name, call alias',
   const r = await run(['call', 'search-mentions', '--json', '-', '--no-include_replies'], { input: '{"query":"x","limit":2}' });
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).args, { query: 'x', limit: 2, include_replies: false });
+});
+
+test('union-typed params (integer | integer[], boolean | string, object | string)', async () => {
+  const a = async (...args) => JSON.parse((await run(['breakdown', '--dimension', 'time', ...args])).stdout).args;
+  assert.deepEqual(await a('--keyword-ids', '7'), { dimension: 'time', keywordIds: 7 });
+  assert.deepEqual(await a('--keyword-ids', '1', '--keyword-ids', '2'), { dimension: 'time', keywordIds: [1, 2] });
+  assert.deepEqual(await a('--keyword-ids', '[3,4]'), { dimension: 'time', keywordIds: [3, 4] });
+  assert.deepEqual(await a('--include-all'), { dimension: 'time', includeAll: true });
+  assert.deepEqual(await a('--no-include-all'), { dimension: 'time', includeAll: false });
+  assert.deepEqual(await a('--filters', '{"source":["reddit"]}'), { dimension: 'time', filters: { source: ['reddit'] } });
+  assert.deepEqual(await a('--filters', 'plain text'), { dimension: 'time', filters: 'plain text' });
+  assert.equal((await run(['breakdown', '--dimension', 'time', '--keyword-ids', 'abc'])).code, 3);
+  assert.match((await run(['breakdown', '--help'])).stdout, /--keyword-ids <integer> \(repeatable or JSON array\)/);
 });
 
 test('usage errors exit 3 with helpful messages', async () => {

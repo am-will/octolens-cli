@@ -446,11 +446,18 @@ function findTool(tools, name) {
   return tools.find((t) => t.name === name) || tools.find((t) => norm(t.name) === norm(name));
 }
 
+// Non-null alternatives of a union schema (anyOf/oneOf), or null if the schema is not a union.
+function unionAlts(schema = {}) {
+  const a = schema.anyOf || schema.oneOf;
+  return a && !schema.type ? a.filter((x) => x.type !== 'null') : null;
+}
+// A single representative schema for help text and flag typing. For unions that include an array
+// (e.g. integer | integer[]), the array wins so the flag is documented as repeatable.
 function effective(schema = {}) {
-  const alts = schema.anyOf || schema.oneOf;
-  if (alts && !schema.type) {
-    const pick = alts.find((s) => s.type && s.type !== 'null') || alts[0] || {};
-    return { ...schema, ...pick };
+  const alts = unionAlts(schema);
+  if (alts) {
+    const pick = alts.find((x) => typeOf(x) === 'array') || alts.find((x) => x.type) || alts[0] || {};
+    return { ...schema, ...pick, anyOf: undefined, oneOf: undefined };
   }
   return schema;
 }
@@ -495,7 +502,22 @@ function coerceScalar(schema, raw, flag) {
 }
 
 function coerce(schema, vals, flag) {
-  const s = effective(schema);
+  const alts = unionAlts(schema);
+  if (alts) {
+    // Several flags or a JSON array means the array form; otherwise try each alternative in order.
+    const wantsArray = vals.length > 1 || (typeof vals[0] === 'string' && vals[0].trim().startsWith('['));
+    const ordered = wantsArray ? [...alts.filter((a) => typeOf(a) === 'array'), ...alts.filter((a) => typeOf(a) !== 'array')] : alts.filter((a) => typeOf(a) !== 'array').concat(alts.filter((a) => typeOf(a) === 'array'));
+    let first;
+    for (const a of ordered) {
+      try {
+        return coerce(a, vals, flag);
+      } catch (e) {
+        first ??= e;
+      }
+    }
+    throw first;
+  }
+  const s = schema;
   if (typeOf(s) === 'array') {
     if (vals.length === 1 && typeof vals[0] === 'string' && vals[0].trim().startsWith('[')) {
       try {
