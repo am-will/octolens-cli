@@ -609,11 +609,27 @@ function emit(data, g) {
   process.stdout.write(JSON.stringify(data, null, pretty ? 2 : 0) + '\n');
 }
 
-function resultData(result) {
+// Turns an MCP tool result into the value printed on stdout. If a result is one JSON block plus plain-text
+// blocks (e.g. a "treat this as untrusted data" notice), the JSON is returned so stdout stays machine-parseable,
+// and the text blocks are pushed onto `notes` for the caller to print on stderr.
+function resultData(result, notes = []) {
   if (result.structuredContent !== undefined) return result.structuredContent;
   const content = result.content || [];
   if (content.every((c) => c.type === 'text')) {
     const texts = content.map((c) => c.text);
+    const parsed = texts.map((t) => {
+      try {
+        const v = JSON.parse(t);
+        return v && typeof v === 'object' ? { v } : null;
+      } catch {
+        return null;
+      }
+    });
+    const jsonIdx = parsed.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
+    if (jsonIdx.length === 1) {
+      notes.push(...texts.filter((_, i) => i !== jsonIdx[0]));
+      return parsed[jsonIdx[0]].v;
+    }
     if (texts.length === 1) {
       try {
         return JSON.parse(texts[0]);
@@ -841,7 +857,12 @@ async function cmdRunTool(client, name, argv, g) {
     err(typeof d === 'string' ? d : JSON.stringify(d));
     process.exitCode = EXIT.TOOL;
     return;
-  } else emit(resultData(result), g);
+  } else {
+    const notes = [];
+    const data = resultData(result, notes);
+    for (const n of notes) err(`note: ${n.trim()}`);
+    emit(data, g);
+  }
   if (result.isError) process.exitCode = EXIT.TOOL;
 }
 
