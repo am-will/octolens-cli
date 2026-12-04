@@ -1,0 +1,11 @@
+{
+  "name": "octolens-cli",
+  "version": "0.1.0",
+  "description": "Drive Octolens from any agent via the shell. No MCP connector or install in the agent required.",
+  "type": "module",
+  "bin": { "octolens": "bin/octolens.mjs" },
+  "files": ["bin", "SKILL.md", "README.md"],
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/e2e.test.mjs" },
+  "license": "MIT"
+}
