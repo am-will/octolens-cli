@@ -229,8 +229,8 @@ async function loginAuthCode(server, disc, { noBrowser, paste, timeoutMs }) {
     else resolveCb(u.searchParams.get('code'));
     return ok;
   };
-  const srv = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://127.0.0.1');
+  const handler = (req, res) => {
+    const u = new URL(req.url, 'http://localhost');
     if (u.pathname !== '/callback') {
       res.writeHead(404).end();
       return;
@@ -238,9 +238,19 @@ async function loginAuthCode(server, disc, { noBrowser, paste, timeoutMs }) {
     const ok = accept(u);
     res.writeHead(ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><meta charset=utf-8><title>Octolens CLI</title><body style="font:16px system-ui;padding:3rem"><h2>${ok ? 'Signed in' : 'Sign-in failed'}</h2><p>${ok ? 'You can close this tab and return to your terminal.' : 'Return to your terminal for details.'}</p>`);
-  });
+  };
+  // Clerk rewrites loopback redirect URIs to "localhost" at the consent step, so a client registered with
+  // 127.0.0.1 is rejected ("redirect_uri does not match"). Register and use "localhost", and listen on
+  // both loopback addresses since "localhost" may resolve to either.
+  const srv = http.createServer(handler);
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const redirectUri = `http://127.0.0.1:${srv.address().port}/callback`;
+  const port = srv.address().port;
+  const srv6 = http.createServer(handler);
+  const hasV6 = await new Promise((r) => {
+    srv6.once('error', () => r(false));
+    srv6.listen(port, '::1', () => r(true));
+  });
+  const redirectUri = `http://localhost:${port}/callback`;
   const timer = setTimeout(() => rejectCb(new CliError('Timed out waiting for browser sign-in.', EXIT.AUTH, 'Re-run `octolens login` (add --paste if the browser is on a different machine).')), timeoutMs);
   let rl;
 
@@ -254,7 +264,7 @@ async function loginAuthCode(server, disc, { noBrowser, paste, timeoutMs }) {
     err(`Open this URL to sign in to Octolens:\n\n  ${au}\n`);
     if (!noBrowser) openBrowser(au.toString());
     if (paste) {
-      err('Browser on another machine? After approving, your browser will be sent to a http://127.0.0.1:… URL that fails to load.\nCopy that full URL from the address bar and paste it here, then press Enter:');
+      err('Browser on another machine? After approving, your browser will be sent to a http://localhost:… URL that fails to load.\nCopy that full URL from the address bar and paste it here, then press Enter:');
       rl = (await import('node:readline')).createInterface({ input: process.stdin });
       rl.once('line', (line) => {
         try {
@@ -278,6 +288,10 @@ async function loginAuthCode(server, disc, { noBrowser, paste, timeoutMs }) {
     rl?.close();
     srv.close();
     srv.closeAllConnections?.();
+    if (hasV6) {
+      srv6.close();
+      srv6.closeAllConnections?.();
+    }
   }
 }
 

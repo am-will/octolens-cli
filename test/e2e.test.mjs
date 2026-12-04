@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const CLI = fileURLToPath(new URL('../bin/octolens.mjs', import.meta.url));
 
 // ───────── mock server ─────────
-const state = { codes: new Map(), accessTokens: new Set(), refreshTokens: new Set(), registered: 0, sessions: new Set(), initCount: 0 };
+const state = { codes: new Map(), accessTokens: new Set(), refreshTokens: new Set(), registered: 0, clients: new Map(), sessions: new Set(), initCount: 0 };
 let base;
 
 function json(res, status, body, headers = {}) {
@@ -55,9 +55,15 @@ const server = http.createServer(async (req, res) => {
     });
   if (u.pathname === '/register') {
     state.registered++;
-    return json(res, 201, { client_id: `client-${state.registered}` });
+    const reg = JSON.parse(body);
+    state.clients.set(`client-${state.registered}`, reg.redirect_uris);
+    return json(res, 201, { client_id: `client-${state.registered}`, redirect_uris: reg.redirect_uris });
   }
   if (u.pathname === '/authorize') {
+    // Like Clerk: loopback redirects are normalized to "localhost" and must then exactly match a registered URI
+    const ru = new URL(u.searchParams.get('redirect_uri'));
+    if (ru.hostname === '127.0.0.1') ru.hostname = 'localhost';
+    if (!state.clients.get(u.searchParams.get('client_id'))?.includes(ru.toString())) return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri does not match' });
     const code = crypto.randomBytes(8).toString('hex');
     state.codes.set(code, { challenge: u.searchParams.get('code_challenge'), redirect: u.searchParams.get('redirect_uri') });
     const r = new URL(u.searchParams.get('redirect_uri'));
